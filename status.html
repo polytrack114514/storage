@@ -205,7 +205,8 @@
       ['云盘1 页面', SITE + '/storage/'],
       ['云盘2 页面', SITE + '/cloud2/'],
       ['图床页面', SITE + '/img/'],
-      ['阅读器页面', SITE + '/reader/']
+      ['阅读器页面', SITE + '/reader/'],
+      ['验证器页面', SITE + '/totp/']
     ]);
 
     await Promise.all([
@@ -223,7 +224,8 @@
       checkPage(SITE + '/storage/'),
       checkPage(SITE + '/cloud2/'),
       checkPage(SITE + '/img/'),
-      checkPage(SITE + '/reader/')
+      checkPage(SITE + '/reader/'),
+      checkPage(SITE + '/totp/')
     ]);
   }
 
