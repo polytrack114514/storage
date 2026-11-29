@@ -169,6 +169,20 @@
   .badge.run { color: var(--accent); border-color: rgba(79,140,255,.4); background: var(--accent-soft); }
   .bar { height: 3px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 6px; }
   .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4f8cff, #7b5cff); transition: width .2s; }
+  .qsum {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin-top: 14px; padding: 9px 12px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    font-size: 12px; color: var(--muted);
+  }
+  .qsum b { color: var(--text); font-weight: 600; }
+  .qsum .bar { flex: 1; min-width: 120px; margin: 0; }
+  .qact {
+    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+    border-radius: 7px; font-size: 11.5px; font-family: inherit; padding: 3px 9px; cursor: pointer; flex: none;
+  }
+  .qact:hover { border-color: var(--accent); color: var(--accent); }
+  .qact.danger:hover { border-color: var(--err); color: var(--err); }
 
   .pathbar {
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
@@ -323,6 +337,13 @@
     .preview { padding: 8px; }
     .pv-body { padding: 4px; }
     .pv-body iframe { height: 70vh; }
+    .drop { padding: 32px 14px; }
+    .drop-main { font-size: 15px; }
+    .drop svg { width: 38px; height: 38px; }
+    #btnPickFiles, #btnPickFolder { flex: 1 1 auto; min-height: 40px; }
+    #fPass, #fFolder { width: 100% !important; }
+    .item { padding: 9px 10px; gap: 9px; }
+    .qsum { font-size: 11.5px; gap: 8px; }
   }
 </style>
 <script>
@@ -409,6 +430,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     <input type="file" id="fileInput" multiple hidden />
     <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
 
+    <div class="qsum" id="qsum" hidden></div>
     <div class="queue" id="queue"></div>
   </section>
 
@@ -525,7 +547,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   let backend = { workerUrl: '', password: '' };
   let ready = false;
   let currentPath = '';
-  let running = false;
+  let running = 0;
+  const UPLOAD_CONCURRENCY = 3;
+  const UPLOAD_RETRY = 2;
+  let queueSeq = 0;
   let fileItems = [];
   let fileFilter = 'all';
   let fileQuery = '';
@@ -719,7 +744,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       xhr.open('POST', url, true);
       xhr.setRequestHeader('Content-Type', 'application/json');
       if (onProgress) {
-        xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+        xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
       }
       xhr.onload = () => {
         let data = null;
@@ -1577,27 +1602,92 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   // ---------- 上传队列 ----------
+  let queueAnnounced = false;
+
+  function fmtSpeed(mbps) {
+    if (!mbps || mbps < 0.005) return '—';
+    return mbps >= 1 ? mbps.toFixed(2) + ' MB/s' : Math.round(mbps * 1024) + ' KB/s';
+  }
+
+  function fmtEta(sec) {
+    if (!isFinite(sec) || sec <= 0) return '—';
+    if (sec < 60) return '约 ' + Math.ceil(sec) + ' 秒';
+    if (sec < 3600) return '约 ' + Math.floor(sec / 60) + ' 分 ' + Math.round(sec % 60) + ' 秒';
+    return '约 ' + Math.floor(sec / 3600) + ' 小时 ' + Math.round((sec % 3600) / 60) + ' 分';
+  }
+
+  function queueTotals() {
+    let total = 0, doneBytes = 0, speed = 0, remain = 0, finished = 0;
+    for (const it of queue) {
+      total += it.size;
+      if (it.status === 'ok') { doneBytes += it.size; finished++; }
+      else if (it.status === 'run') { doneBytes += it.loaded || 0; speed += it.speed || 0; }
+      else if (it.status === 'err' || it.status === 'skip') finished++;
+    }
+    for (const it of queue) {
+      if (it.status === 'ok' || it.status === 'err' || it.status === 'skip') continue;
+      if (it.status === 'run') remain += Math.max(0, it.size - (it.loaded || 0));
+      else remain += it.size;
+    }
+    return { total, doneBytes, speed, remain, finished };
+  }
+
   function renderQueue() {
     const box = $('queue');
-    if (!queue.length) { box.innerHTML = ''; return; }
+    const sum = $('qsum');
+    if (!queue.length) { box.innerHTML = ''; sum.hidden = true; return; }
+    const t = queueTotals();
+    const pct = t.total ? (t.doneBytes / t.total) * 100 : 0;
+    const active = queue.some((it) => it.status === 'run');
+    const eta = t.speed > 0 ? t.remain / (t.speed * 1048576) : Infinity;
+    sum.hidden = false;
+    sum.innerHTML =
+      '<span>已完成 <b>' + t.finished + '/' + queue.length + '</b></span>' +
+      '<span class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></span>' +
+      '<span>总速度 <b>' + (active ? fmtSpeed(t.speed) : '—') + '</b></span>' +
+      '<span>剩余 <b>' + (active ? fmtEta(eta) : '—') + '</b></span>';
     box.innerHTML = queue.map((it) => {
       const cls = it.status === 'ok' ? 'ok' : it.status === 'err' ? 'err' : it.status === 'run' ? 'run' : '';
       const label = it.status === 'ok' ? '完成'
         : it.status === 'err' ? '失败'
-        : it.status === 'run' ? '上传中'
+        : it.status === 'run' ? ((it.progress || 0) >= 0.999 ? '处理中' : '上传中')
+        : it.status === 'retry' ? '重试中'
         : it.status === 'skip' ? '已跳过' : '等待';
+      const meta = fmtSize(it.size) +
+        (it.status === 'run' && it.speed ? ' · ' + fmtSpeed(it.speed) : '') +
+        (it.status === 'run' && (it.progress || 0) < 0.999 && it.speed
+          ? ' · 剩余 ' + fmtEta(Math.max(0, it.size - (it.loaded || 0)) / (it.speed * 1048576))
+          : '') +
+        (it.error ? ' · <span style="color:var(--err)">' + esc(it.error) + '</span>' : '');
+      const btn = it.status === 'run'
+        ? ''
+        : it.status === 'err'
+          ? '<button class="qact" data-act="retry" data-qid="' + it.id + '">重试</button>'
+          : '<button class="qact danger" data-act="remove" data-qid="' + it.id + '">移除</button>';
       return '<div class="item">' +
-        '<span class="' + (it.status === 'run' ? 'spin' : '') + '"></span>' +
+        '<span class="' + (it.status === 'run' || it.status === 'retry' ? 'spin' : '') + '"></span>' +
         '<div class="grow">' +
           '<div class="fname">' + esc(it.path) + '</div>' +
-          '<div class="fmeta">' + fmtSize(it.size) +
-            (it.error ? ' · <span style="color:var(--err)">' + esc(it.error) + '</span>' : '') +
-          '</div>' +
-          (it.status === 'run' ? '<div class="bar"><i style="width:' + (it.progress * 100).toFixed(0) + '%"></i></div>' : '') +
+          '<div class="fmeta">' + meta + '</div>' +
+          ((it.status === 'run' || it.status === 'retry') ? '<div class="bar"><i style="width:' + ((it.progress || 0) * 100).toFixed(0) + '%"></i></div>' : '') +
         '</div>' +
         '<span class="badge ' + cls + '">' + label + '</span>' +
+        btn +
       '</div>';
     }).join('');
+  }
+
+  function maybeFinishQueue() {
+    if (running) return;
+    if (queue.some((it) => it.status === 'wait' || it.status === 'retry' || it.status === 'run')) return;
+    if (queueAnnounced) return;
+    queueAnnounced = true;
+    const okCount = queue.filter((i) => i.status === 'ok').length;
+    if (okCount) {
+      toast('已上传 ' + okCount + ' 个文件', 'ok');
+      loadFiles(currentPath);
+      loadStats();
+    }
   }
 
   function fileToBase64(file) {
@@ -1629,30 +1719,33 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         continue;
       }
       const path = (folder ? folder + '/' : '') + rel;
-      queue.push({ file, path, size: file.size, status: 'wait', progress: 0, error: '' });
+      queue.push({
+        id: ++queueSeq, file, path, size: file.size,
+        status: 'wait', progress: 0, loaded: 0, speed: 0, error: '', tries: 0,
+        lastTs: 0, lastLoaded: 0,
+      });
       added++;
     }
+    if (added) queueAnnounced = false;
     renderQueue();
     if (added) runQueue();
   }
 
-  async function runQueue() {
-    if (running) return;
-    running = true;
-    try {
-      while (true) {
-        const next = queue.find((it) => it.status === 'wait');
-        if (!next) break;
-        await uploadOne(next);
-      }
-    } finally {
-      running = false;
-    }
-    const okCount = queue.filter((i) => i.status === 'ok').length;
-    if (okCount) {
-      toast('已上传 ' + okCount + ' 个文件', 'ok');
-      loadFiles(currentPath);
-      loadStats();
+  function runQueue() {
+    while (running < UPLOAD_CONCURRENCY) {
+      const next = queue.find((it) => it.status === 'wait');
+      if (!next) break;
+      running++;
+      next.status = 'run';
+      next.progress = 0;
+      next.loaded = 0;
+      next.speed = 0;
+      uploadOne(next).finally(() => {
+        running--;
+        renderQueue();
+        runQueue();
+        maybeFinishQueue();
+      });
     }
   }
 
@@ -1664,8 +1757,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       renderQueue();
       return;
     }
-    item.status = 'run';
-    item.progress = 0;
+    item.lastTs = performance.now();
+    item.lastLoaded = 0;
     renderQueue();
     try {
       if (item.size > WARN_FILE) toast('「' + item.file.name + '」较大，上传可能需要一些时间');
@@ -1687,17 +1780,44 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         content: b64,
         password: pass,
         message: 'upload: ' + item.path,
-      }, (p) => {
-        item.progress = p;
+      }, (loaded, total) => {
+        const now = performance.now();
+        const dt = (now - item.lastTs) / 1000;
+        if (dt >= 0.4) {
+          const inst = (loaded - item.lastLoaded) / dt / 1048576;
+          item.speed = item.speed ? item.speed * 0.65 + inst * 0.35 : Math.max(0, inst);
+          item.lastTs = now;
+          item.lastLoaded = loaded;
+        }
+        item.loaded = loaded;
+        item.progress = total ? loaded / total : 0;
+        if (item.progress >= 0.999) item.speed = 0;
         renderQueue();
       });
 
       item.status = 'ok';
       item.progress = 1;
+      item.loaded = item.size;
+      item.speed = 0;
       item.error = '';
       renderQueue();
     } catch (e) {
+      if (item.tries < UPLOAD_RETRY) {
+        item.tries++;
+        item.status = 'retry';
+        item.error = '第 ' + item.tries + ' 次失败，稍后自动重试：' + e.message;
+        item.speed = 0;
+        renderQueue();
+        setTimeout(() => {
+          if (item.status !== 'retry') return;
+          item.status = 'wait';
+          renderQueue();
+          runQueue();
+        }, 800 * item.tries);
+        return;
+      }
       item.status = 'err';
+      item.speed = 0;
       item.error = e.message;
       renderQueue();
     }
@@ -1738,7 +1858,29 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       for (let i = queue.length - 1; i >= 0; i--) {
         if (queue[i].status !== 'run') queue.splice(i, 1);
       }
+      if (!queue.length) queueAnnounced = false;
       renderQueue();
+    });
+    $('queue').addEventListener('click', (e) => {
+      const btn = e.target.closest('.qact');
+      if (!btn) return;
+      const item = queue.find((x) => String(x.id) === btn.dataset.qid);
+      if (!item) return;
+      if (btn.dataset.act === 'retry') {
+        item.status = 'wait';
+        item.tries = 0;
+        item.progress = 0;
+        item.loaded = 0;
+        item.speed = 0;
+        item.error = '';
+        queueAnnounced = false;
+        renderQueue();
+        runQueue();
+      } else if (btn.dataset.act === 'remove') {
+        const i = queue.indexOf(item);
+        if (i >= 0) queue.splice(i, 1);
+        renderQueue();
+      }
     });
     $('btnRefresh').addEventListener('click', async () => { await loadDirSizes(); loadFiles(currentPath); loadStats(); });
     $('btnMkdir').addEventListener('click', mkdir);
