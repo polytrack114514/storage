@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>评论请求代码生成器</title>
+<style>
+  :root {
+    --bg-color: #050508;
+    --card-bg: rgba(255, 255, 255, 0.03);
+    --card-border: rgba(255, 255, 255, 0.12);
+    --input-bg: rgba(0, 0, 0, 0.4);
+    --input-border: rgba(255, 255, 255, 0.15);
+    --text-main: #ffffff;
+    --text-muted: rgba(255, 255, 255, 0.5);
+    --radius-card: 28px;
+    --radius-input: 12px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-main);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow-x: hidden;
+    position: relative;
+    padding: 40px 16px;
+  }
+
+  /* 星空与星云背景 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image: 
+      radial-gradient(circle at 15% 20%, rgba(255,255,255,0.15) 1px, transparent 1px),
+      radial-gradient(circle at 85% 40%, rgba(255,255,255,0.1) 1px, transparent 1px),
+      radial-gradient(circle at 50% 80%, rgba(255,255,255,0.15) 1.5px, transparent 1.5px),
+      radial-gradient(circle at 30% 70%, rgba(255,255,255,0.1) 1px, transparent 1px),
+      radial-gradient(circle at 70% 90%, rgba(255,255,255,0.2) 1px, transparent 1px);
+    background-size: 200px 200px, 300px 300px, 250px 250px, 150px 150px, 350px 350px;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(60, 80, 180, 0.15) 0%, transparent 60%);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    filter: blur(60px);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .card {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 620px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-card);
+    padding: 36px 32px;
+    box-shadow: 
+      0 30px 60px rgba(0, 0, 0, 0.5),
+      inset 0 1px 1px rgba(255, 255, 255, 0.2),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+  }
+
+  /* 玻璃边缘高光 */
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.4), transparent 40%, transparent 60%, rgba(255,255,255,0.1));
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  .logo .dot {
+    width: 6px;
+    height: 6px;
+    background-color: #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 10px rgba(255,255,255,0.8);
+  }
+
+  h1 {
+    font-size: 24px;
+    font-weight: 600;
+    margin: 0 0 10px;
+    letter-spacing: 1px;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  .form-group {
+    margin-bottom: 18px;
+  }
+
+  label {
+    display: block;
+    font-size: 13px;
+    color: var(--text-main);
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+
+  input[type="text"],
+  input[type="number"],
+  textarea {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-input);
+    padding: 14px 16px;
+    font-size: 13px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--text-main);
+    outline: none;
+    transition: all 0.2s ease;
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.2);
+    line-height: 1.5;
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: rgba(255, 255, 255, 0.25);
+  }
+
+  input:focus, textarea:focus {
+    border-color: rgba(255, 255, 255, 0.4);
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  .row {
+    display: flex;
+    gap: 16px;
+  }
+  .row > div {
+    flex: 1;
+  }
+
+  .hint {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 6px;
+    margin-left: 4px;
+  }
+
+  /* 解析结果面板 */
+  .parsed-panel {
+    display: none;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    border-radius: var(--radius-input);
+    padding: 16px;
+    margin-top: 10px;
+    margin-bottom: 18px;
+  }
+  .parsed-panel.active { display: block; }
+  
+  .parsed-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .parsed-row:last-child { margin-bottom: 0; }
+  .parsed-row label {
+    margin: 0;
+    width: 80px;
+    color: var(--text-muted);
+    font-family: ui-monospace, monospace;
+  }
+  /* 只读展示框的样式调整 */
+  .parsed-row input {
+    flex: 1;
+    padding: 8px 12px;
+    font-size: 13px;
+    background: rgba(0, 0, 0, 0.2); 
+    color: #a3b8cc;
+    border-color: rgba(255, 255, 255, 0.05);
+    cursor: default;
+  }
+
+  /* 按钮组 */
+  .actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  .btn {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-input);
+    padding: 14px;
+    color: var(--text-main);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+
+  .btn:hover { background: rgba(255, 255, 255, 0.15); }
+  .btn:active { background: rgba(255, 255, 255, 0.05); }
+
+  .btn-sec {
+    flex: 0.8;
+    background: transparent;
+    border: 1px solid var(--input-border);
+    color: var(--text-muted);
+  }
+  .btn-sec:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-main); }
+  
+  .btn-clear {
+    flex: 0.4;
+    background: transparent;
+    border: 1px solid var(--input-border);
+    color: #f87171;
+  }
+  .btn-clear:hover { background: rgba(248, 113, 113, 0.1); color: #f87171; }
+
+  #log {
+    text-align: center;
+    font-size: 13px;
+    color: #4ade80;
+    margin-top: 12px;
+    min-height: 18px;
+    font-weight: 500;
+    line-height: 1.5;
+    word-break: break-all;
+  }
+
+  /* 代码输出框 */
+  #out {
+    width: 100%;
+    height: 200px;
+    margin-top: 16px;
+    padding: 16px;
+    border-radius: var(--radius-input);
+    background: rgba(5, 5, 8, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #e2e8f0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    resize: none;
+    outline: none;
+    box-shadow: inset 0 4px 12px rgba(0,0,0,0.5);
+  }
+  #out:focus { border-color: rgba(255, 255, 255, 0.2); }
+
+  @media (max-width: 520px) {
+    .row { flex-direction: column; gap: 0; }
+    .actions { flex-wrap: wrap; }
+    .btn { flex: 1 1 100%; }
+    .btn-sec, .btn-clear { flex: 1 1 45%; }
+    .card { padding: 24px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="header">
+    <div class="logo"><span class="dot"></span></div>
+    <h1>评论代码生成器</h1>
+    <p class="subtitle">生成可直接在控制台或篡改猴运行的脚本</p>
+  </div>
+
+  <div class="form-group">
+    <label>目标接口 URL</label>
+    <input type="text" id="apiUrl" value="https://www.haokebang.net/aicommunity/comment/add">
+  </div>
+
+  <div class="form-group">
+    <label>抓包得到的完整 data 字符串（原样粘贴）</label>
+    <textarea id="dataStr" placeholder="content=...&resourceId=...&sign=...&_t_=..." style="height: 100px;"></textarea>
+    <div class="hint">粘贴后会自动解析展示关键参数。如需修改内容，请直接在此文本框中操作。</div>
+  </div>
+
+  <!-- 自动提取的核心参数展示区（仅只读） -->
+  <div class="parsed-panel" id="parsedPanel">
+    <div class="parsed-row">
+      <label>帖子 ID:</label>
+      <input type="text" id="pResourceId" readonly placeholder="等待提取...">
+    </div>
+    <div class="parsed-row">
+      <label>评论内容:</label>
+      <input type="text" id="pContent" readonly placeholder="等待提取...">
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="form-group">
+      <label>发送次数</label>
+      <input type="number" id="times" value="1" min="1" max="1000">
+    </div>
+    <div class="form-group">
+      <label>间隔（毫秒）</label>
+      <input type="number" id="interval" value="800" min="100" max="60000">
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="gen" class="btn">生成代码</button>
+    <button id="copy" class="btn btn-sec">复制代码</button>
+    <button id="clear" class="btn btn-clear">清空</button>
+  </div>
+
+  <div id="log"></div>
+
+  <textarea id="out" readonly placeholder="生成的代码会出现在这里..."></textarea>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+
+  // 辅助函数：安全转义字符串
+  function embed(str){
+    return '"' + str.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  }
+
+  // 1. 自动解析核心参数（纯展示）
+  $('dataStr').addEventListener('input', function() {
+    const val = this.value.trim();
+    if (!val) {
+      $('parsedPanel').classList.remove('active');
+      return;
+    }
+    
+    try {
+      const params = new URLSearchParams(val);
+      const rId = params.get('resourceId');
+      const content = params.get('content');
+      
+      if (rId || content) {
+        $('parsedPanel').classList.add('active');
+        $('pResourceId').value = rId || '未找到';
+        $('pContent').value = content || '未找到';
+      } else {
+        $('parsedPanel').classList.remove('active');
+      }
+    } catch(e) {
+      $('parsedPanel').classList.remove('active');
+    }
+  });
+
+  // 2. 生成代码逻辑
+  function buildCode(apiUrl, dataStr, times, interval){
+    return `(function(){
+    // ===== 由生成器生成：评论请求代码 =====
+    const data = ${embed(dataStr)};
+
+    const API_URL = ${embed(apiUrl)};
+    const maxComments = ${times};
+    const INTERVAL = ${interval};
+
+    let count = 0;
+
+    const timer = setInterval(() => {
+        if (count >= maxComments) {
+            clearInterval(timer);
+            alert(maxComments + " 条已发射完毕！去 App 看看效果。");
+            return;
+        }
+
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        document.body.appendChild(iframe);
+        const form = iframe.contentWindow.document.createElement('form');
+        form.method = 'POST';
+        form.action = API_URL;
+
+        data.split('&').forEach(pair => {
+            const [key, value] = pair.split('=');
+            const input = iframe.contentWindow.document.createElement('input');
+            input.type = 'hidden';
+            input.name = decodeURIComponent(key);
+            input.value = decodeURIComponent(value || '');
+            form.appendChild(input);
+        });
+        iframe.contentWindow.document.body.appendChild(form);
+        form.submit();
+
+        count++;
+        console.log("已发送第 " + count + " 条");
+    }, INTERVAL);
+})();`;
+  }
+
+  $('gen').addEventListener('click', function(){
+    const apiUrl = $('apiUrl').value.trim();
+    const dataStr = $('dataStr').value.trim();
+    const times = parseInt($('times').value, 10) || 1;
+    const interval = parseInt($('interval').value, 10) || 800;
+    
+    if (!apiUrl || !dataStr) { 
+      $('log').textContent = '请填写接口 URL 和 data 字符串';
+      $('log').style.color = '#f87171'; 
+      return; 
+    }
+    $('out').value = buildCode(apiUrl, dataStr, times, interval);
+    $('log').style.color = '#4ade80';
+    $('log').textContent = '生成成功！点“复制代码”去执行吧。';
+  });
+
+  // 2. 复制代码并带反馈
+  $('copy').addEventListener('click', async function(){
+    if (!$('out').value) { 
+      $('log').textContent = '请先生成代码';
+      $('log').style.color = '#f87171';
+      return; 
+    }
+    const originalText = this.innerText;
+    try {
+      await navigator.clipboard.writeText($('out').value);
+      $('log').textContent = '';
+      this.innerText = '✅ 已复制';
+      setTimeout(() => this.innerText = originalText, 2000);
+    } catch (e) {
+      $('out').select();
+      document.execCommand('copy');
+      $('log').textContent = '';
+      this.innerText = '✅ 已复制(降级)';
+      setTimeout(() => this.innerText = originalText, 2000);
+    }
+  });
+
+  // 7. 清空所有
+  $('clear').addEventListener('click', function(){
+    $('dataStr').value = '';
+    $('out').value = '';
+    $('log').textContent = '';
+    $('parsedPanel').classList.remove('active');
+    $('pResourceId').value = '';
+    $('pContent').value = '';
+    $('dataStr').focus();
+  });
+
+})();
+</script>
+
+</body>
+</html>
