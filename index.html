@@ -854,17 +854,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     const ad = a.type === 'dir', bd = b.type === 'dir';
     if (ad !== bd) return ad ? -1 : 1;
     let r = 0;
-    if (sortKey === 'name') {
-      r = a.name.localeCompare(b.name, 'zh-CN');
-    } else if (sortKey === 'size') {
-      const sa = ad ? (dirSizes[a.path] || 0) : (a.size || 0);
-      const sb = bd ? (dirSizes[b.path] || 0) : (b.size || 0);
-      r = sa - sb;
-    } else {
-      const ta = a.uploadedAt ? Date.parse(a.uploadedAt) : 0;
-      const tb = b.uploadedAt ? Date.parse(b.uploadedAt) : 0;
-      r = ta - tb;
-    }
+    const ta = a.uploadedAt ? Date.parse(a.uploadedAt) : 0;
+    const tb = b.uploadedAt ? Date.parse(b.uploadedAt) : 0;
+    r = ta - tb;
     if (r === 0) r = a.name.localeCompare(b.name, 'zh-CN');
     return sortDir === 'asc' ? r : -r;
   }
@@ -921,14 +913,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       el.addEventListener('click', () => { fileTime = el.dataset.time; renderFiles(); });
     });
 
-    const SORTS = [['name', '名称'], ['size', '大小'], ['time', '时间']];
-    $('sortBar').innerHTML = SORTS.map((o) =>
-      '<button class="chip' + (sortKey === o[0] ? ' on' : '') + '" data-sort="' + o[0] + '">' +
-        o[1] + '</button>').join('') +
+    $('sortBar').innerHTML =
+      '<span class="chip on">按时间</span>' +
       '<button class="chip" data-sortdir="1">' + (sortDir === 'asc' ? '升序 ↑' : '降序 ↓') + '</button>';
-    $('sortBar').querySelectorAll('[data-sort]').forEach((el) => {
-      el.addEventListener('click', () => { sortKey = el.dataset.sort; saveSort(); renderFiles(); });
-    });
     $('sortBar').querySelector('[data-sortdir]').addEventListener('click', () => {
       sortDir = sortDir === 'asc' ? 'desc' : 'asc';
       saveSort();
@@ -1962,8 +1949,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     try { if (localStorage.getItem(VIEW_KEY) === 'gallery') listView = 'gallery'; } catch (e) {}
     try {
       const parts = (localStorage.getItem(SORT_KEY) || '').split('|');
-      if (['name', 'size', 'time'].indexOf(parts[0]) >= 0) sortKey = parts[0];
+      sortKey = 'time';
       if (parts[1] === 'asc' || parts[1] === 'desc') sortDir = parts[1];
+      saveSort();
     } catch (e) {}
     syncViewBtn();
     bind();
